@@ -15,7 +15,9 @@ import {
   dropNorminetteErrors,
   parseCbmc,
   parseCompilerOutput,
+  parseFlake8,
   parseFramaC,
+  parseMypy,
   parseLeaks,
   parseNorminette,
   parseSanitizer,
@@ -62,6 +64,22 @@ function noSources(ctx: Context): Skip | undefined {
 
 function needMain(ctx: Context): Skip | undefined {
   return buildInputs(ctx).usable ? undefined : { reason: NO_MAIN_REASON, hint: NO_MAIN_HINT };
+}
+
+/* ───────────── Python (autotyping / flake8 / mypy) ───────────── */
+
+/** Python の対象 (.py)。設定 python.exclude に一致するファイルは除く。 */
+export function pyTargets(ctx: Context): string[] {
+  return ctx.pySources.filter((f) => !isExcluded(f, ctx.root, ctx.settings.pythonExclude));
+}
+
+const NO_PY: Skip = {
+  reason: '対象の .py ファイルがありません',
+  hint: '設定 `c42checker.targetDir` / `c42checker.python.exclude` を確認してください',
+};
+
+function noPy(ctx: Context): Skip | undefined {
+  return pyTargets(ctx).length === 0 ? NO_PY : undefined;
 }
 
 /** norminette と c_formatter_42 の対象 (.c と .h)。設定 normExclude (既定: main.c) に一致するファイルは除く。 */
@@ -189,6 +207,112 @@ const cFormatter: StepDef = {
       log,
       reason: changed.length ? `${changed.length} ファイルを整形しました` : undefined,
     };
+  },
+};
+
+/**
+ * autotyping (LibCST ベース) で、型注釈を **静的に** 挿入する (コードは実行しない)。
+ * 未保存のファイルは触らず、変更前の内容は autotyping-backup/ に退避し、失敗時は元に戻す。
+ */
+const autotyping: StepDef = {
+  id: 'autotyping',
+  label: 'autotyping (型注釈の自動挿入)',
+  stage: 1,
+  note: '`-> None` / 戻り値が literal の関数 / `__init__` などの魔法メソッドに、型注釈を **その場で書き換えて** 挿入します (コードは実行しません)。変更前の内容は .c42checker/autotyping-backup/ に退避されます。挿入できなかった箇所は mypy の項目が指摘します。',
+  prerequisite: (ctx) => first(needTool(ctx, 'autotyping', 'autotyping'), noPy(ctx)),
+  async run(ctx) {
+    const bin = ctx.tools.autotyping!;
+    const files = pyTargets(ctx);
+    const dirty = files.filter((f) => ctx.isFileDirty?.(f));
+    if (dirty.length > 0) {
+      return {
+        status: 'skip',
+        diags: [],
+        log: `未保存のファイル:\n${dirty.map((f) => `  ${path.relative(ctx.root, f)}`).join('\n')}\n`,
+        reason: `未保存の変更があるファイルが ${dirty.length} 件あるため、型注釈を挿入しませんでした`,
+        hint: '保存してから、もう一度実行してください',
+      };
+    }
+    const before = new Map(files.map((f) => [f, fs.readFileSync(f)]));
+    const args = [
+      ctx.settings.pythonAutotypingProfile === 'aggressive' ? '--aggressive' : '--safe',
+      ...(ctx.settings.pythonAutotypingGuessNames ? ['--guess-common-names'] : []),
+      ...stepArgs(ctx, 'autotyping'),
+      ...files,
+    ];
+    const r = await exec(bin, args, { cwd: ctx.root, timeoutMs: staticMs(ctx), signal: ctx.signal });
+
+    const changed = files.filter((f) => !before.get(f)!.equals(fs.readFileSync(f)));
+    const backup = path.join(ctx.workDir, 'autotyping-backup');
+    for (const f of changed) {
+      const dest = path.join(backup, path.relative(ctx.root, f));
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, before.get(f)!);
+    }
+    const log = cmdline(bin, args) + r.output;
+    if (r.timedOut || r.error || r.code !== 0) {
+      for (const f of changed) fs.writeFileSync(f, before.get(f)!);
+      fs.rmSync(backup, { recursive: true, force: true });
+      return {
+        status: 'fail',
+        diags: [],
+        log,
+        reason: r.timedOut
+          ? '制限時間 (c42checker.staticTimeoutSec) を超えました。型注釈の挿入は取り消しました'
+          : (r.error ?? `autotyping が終了コード ${r.code} で終了しました。変更は元に戻しました`),
+      };
+    }
+    return {
+      status: 'pass',
+      diags: [],
+      log: log + (changed.length ? `型注釈を挿入したファイル ${changed.length} 件 (変更前は .c42checker/autotyping-backup/ に退避):\n${changed.map((f) => `  ${path.relative(ctx.root, f)}`).join('\n')}\n` : '型注釈の挿入による変更はありません\n'),
+      reason: changed.length ? `${changed.length} ファイルに型注釈を挿入しました` : undefined,
+    };
+  },
+};
+
+const flake8: StepDef = {
+  id: 'flake8',
+  label: 'flake8 (Python)',
+  stage: 1,
+  note: 'flake8 の指摘を診断にします。プロジェクトの setup.cfg / .flake8 / tox.ini の設定を尊重します。',
+  prerequisite: (ctx) => first(needTool(ctx, 'flake8', 'flake8'), noPy(ctx)),
+  async run(ctx) {
+    const bin = ctx.tools.flake8!;
+    const files = pyTargets(ctx);
+    const args = ['--format=%(path)s:%(row)d:%(col)d: %(code)s %(text)s', ...stepArgs(ctx, 'flake8'), ...files];
+    const r = await exec(bin, args, { cwd: ctx.root, timeoutMs: staticMs(ctx), signal: ctx.signal });
+    const diags = parseFlake8(r.output, ctx.root);
+    const log = diags.length === 0 && r.code === 0 ? `問題はありません (${files.length} ファイル)\n` : cmdline(bin, args) + r.output;
+    return verdict(r.code, diags, log, { error: r.error, timedOut: r.timedOut });
+  },
+};
+
+const mypy: StepDef = {
+  id: 'mypy',
+  label: 'mypy (Python 型検査)',
+  stage: 1,
+  note: '既定は --strict (注釈の無い関数・引数・戻り値も error)。設定 `c42checker.python.strict` を OFF にすると --check-untyped-defs だけで実行します。',
+  prerequisite: (ctx) => first(needTool(ctx, 'mypy', 'mypy'), noPy(ctx)),
+  async run(ctx) {
+    const bin = ctx.tools.mypy!;
+    const files = pyTargets(ctx);
+    const args = [
+      '--show-column-numbers',
+      '--show-error-codes',
+      '--no-error-summary',
+      '--no-pretty',
+      '--no-color-output',
+      '--no-install-types',
+      `--cache-dir=${path.join(ctx.workDir, 'mypy-cache')}`,
+      ctx.settings.pythonStrict ? '--strict' : '--check-untyped-defs',
+      ...stepArgs(ctx, 'mypy'),
+      ...files,
+    ];
+    const r = await exec(bin, args, { cwd: ctx.root, timeoutMs: staticMs(ctx), signal: ctx.signal });
+    const diags = parseMypy(r.output, ctx.root);
+    const log = diags.length === 0 && r.code === 0 ? `問題はありません (${files.length} ファイル)\n` : cmdline(bin, args) + r.output;
+    return verdict(r.code, diags, log, { error: r.error, timedOut: r.timedOut });
   },
 };
 
@@ -980,7 +1104,20 @@ const framaC: StepDef = {
 };
 
 /** 実行順 (段階 1 → 段階 2、段階内は宣言順)。 */
-export const STEPS: StepDef[] = [cFormatter, norminette, normExtraStep, makefileStep, warnings, clangTidy, scanBuild, gccAnalyzer, asanUbsan, tsan, msan, valgrind, leaks, cbmc, framaC];
+const PYTHON_STEPS: ReadonlySet<StepId> = new Set<StepId>(['autotyping', 'flake8', 'mypy']);
+
+/** .c / .h が 1 つも無く .py だけのプロジェクトか (C 向けの項目は skip にする)。 */
+function pythonOnly(ctx: Context): boolean {
+  return ctx.sources.length === 0 && ctx.headers.length === 0 && ctx.pySources.length > 0;
+}
+
+const PYTHON_ONLY: Skip = { reason: 'Python のみのプロジェクトのため、C 向けの項目をスキップしました' };
+
+const ALL_STEPS: StepDef[] = [cFormatter, autotyping, norminette, normExtraStep, makefileStep, warnings, clangTidy, scanBuild, gccAnalyzer, flake8, mypy, asanUbsan, tsan, msan, valgrind, leaks, cbmc, framaC];
+
+export const STEPS: StepDef[] = ALL_STEPS.map((s) =>
+  PYTHON_STEPS.has(s.id) ? s : { ...s, prerequisite: (ctx: Context) => (pythonOnly(ctx) ? PYTHON_ONLY : s.prerequisite(ctx)) },
+);
 
 export function stepById(id: StepId): StepDef {
   const s = STEPS.find((x) => x.id === id);

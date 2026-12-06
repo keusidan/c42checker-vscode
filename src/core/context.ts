@@ -23,7 +23,7 @@ export interface ContextInput {
 export function createContext(input: ContextInput): Context {
   const { root, settings } = input;
   const targetRoot = path.resolve(root, settings.targetDir);
-  const { sources, headers } = scanSources(targetRoot);
+  const { sources, headers, pySources } = scanSources(targetRoot);
   const mainCandidate = settings.mainFile ? path.resolve(root, settings.mainFile) : undefined;
   const mainFile = mainCandidate && fs.existsSync(mainCandidate) ? mainCandidate : undefined;
   return {
@@ -34,6 +34,7 @@ export function createContext(input: ContextInput): Context {
     tools: input.tools ?? detectTools(),
     sources: sources.filter((s) => s !== mainFile),
     headers,
+    pySources,
     includeDirs: collectIncludeDirs(root, targetRoot, headers, settings.includePaths),
     hasMain: sources.some((s) => s !== mainFile && definesMain(s)),
     mainFile,

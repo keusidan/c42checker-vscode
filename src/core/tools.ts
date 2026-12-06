@@ -109,6 +109,9 @@ export const CANDIDATES: Record<keyof Tools, string[]> = {
   // PyPI の c-formatter-42 が入れるコマンド名は c_formatter_42
   cFormatter: ['c_formatter_42', 'c-formatter-42'],
   setarch: ['setarch'],
+  flake8: ['flake8'],
+  mypy: ['mypy'],
+  autotyping: ['autotyping'],
 };
 
 /** PATH 上で見つかる全ての実行ファイルのフルパスを順に返す (重複は除く)。 */
@@ -209,6 +212,9 @@ export function detectTools(
 /** 外部ツールを使わない項目は undefined */
 export const STEP_TOOL: Record<StepId, keyof Tools | undefined> = {
   cFormatter: 'cFormatter',
+  autotyping: 'autotyping',
+  flake8: 'flake8',
+  mypy: 'mypy',
   norminette: 'norminette',
   normExtra: undefined,
   makefile: 'make',
@@ -240,4 +246,7 @@ export const INSTALL_HINTS: Record<keyof Tools, string> = {
   ctags: 'universal-ctags (ctags-universal) が PATH にありません。Arch: `sudo pacman -S ctags` / Ubuntu: `sudo apt install universal-ctags` / macOS: `brew install universal-ctags`。プロトタイプ同期のみで使います',
   setarch: 'setarch (util-linux) が PATH にありません。TSan / MSan は ASLR 無効 (setarch -R) で起動しないと、環境によって起動できないことがあります',
   cFormatter: 'c_formatter_42 が PATH にありません。`pipx install c-formatter-42` (または `pip install --user c-formatter-42`) で入ります。自分の機の norminette と同じように、校舎の home に入れる場合は容量に注意してください',
+  flake8: 'flake8 が PATH にありません。`pipx install flake8` (または `pip install --user flake8`) で入ります',
+  mypy: 'mypy が PATH にありません。`pipx install mypy` (または `pip install --user mypy`) で入ります',
+  autotyping: 'autotyping が PATH にありません。`pipx install autotyping` で入ります (LibCST ベースで、コードを実行せず静的に型注釈を挿入します)',
 };

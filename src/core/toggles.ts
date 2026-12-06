@@ -54,6 +54,15 @@ export const TOGGLES: ToggleDef[] = [
     toConfig: (checked) => checked,
   },
   {
+    id: 'pythonStrict',
+    label: 'mypy を厳格モード (--strict) で実行',
+    key: 'python.strict',
+    description: 'ON: 注釈の無い関数・引数・戻り値も mypy で error にする (事前チェック優先) / OFF: --check-untyped-defs だけで実行する',
+    defaultValue: true,
+    fromConfig: (v) => bool(v, true),
+    toConfig: (checked) => checked,
+  },
+  {
     id: 'protoSyncOnRun',
     label: '実行時 (段階 0) にプロトタイプを同期',
     key: 'proto.syncOnRun',

@@ -225,6 +225,21 @@ sanitizer は互いに併用できないため、View の段階 2 に**別々の
   TSan / MSan 付きのプログラムが、**プロジェクトのコードとは無関係に起動時に SEGV で落ちた**場合 (報告が無い、またはスタックが sanitizer のランタイム内だけ) も、環境の問題として skip にします。ユーザーのコードが落ちた場合はスタックにそのフレームが出るので、fail のままです。
   ASLR が原因の場合は、上の `setarch -R` で自動的に回避します。それでも起動できなかったときの案内文は、状況に合わせて変わります: `setarch -R` でも起動できない (ASLR 以外の原因) / `setarch` が無い (util-linux を入れる) / `setarch` が使えない (seccomp など。sudo が使える環境なら `sudo sysctl vm.mmap_rnd_bits=28` で回避できることがあります)。出典: [PX4 docs: Sanitizers](https://docs.px4.io/main/en/test_and_ci/sanitizers)、[ziggit: ThreadSanitizer: unexpected memory mapping error](https://ziggit.dev/t/threadsanitizer-unexpected-memory-mapping-error/4930)
 
+## Python (flake8 / mypy / 型注釈の自動挿入)
+
+`.py` を含むワークスペースでは、段階 1 (静的) に次の 3 項目が加わります。外部ツールを実行して結果を Problems に出すだけで、**コードは実行しません**。
+
+| 項目 | 内容 | 既定 |
+|---|---|---|
+| autotyping (型注釈の自動挿入) | [autotyping](https://github.com/JelleZijlstra/autotyping) (LibCST ベース) で `-> None` / 戻り値が literal の関数 / `__init__` などの魔法メソッドに型注釈を**静的に**挿入します。未保存のファイルは触らず、変更前は `.c42checker/autotyping-backup/` に退避し、失敗時は元に戻します | OFF (ソースを書き換えるため) |
+| flake8 (Python) | flake8 の指摘を診断にします。`setup.cfg` / `.flake8` / `tox.ini` の設定を尊重します | ON |
+| mypy (Python 型検査) | 既定は `--strict`。注釈の無い関数・引数・戻り値も error です。autotyping で埋められなかった箇所は、ここで指摘されます | ON |
+
+実行順は autotyping → (C 向けの項目) → flake8 → mypy で、**注釈を挿入してから検査**します。`.py` が無ければ 3 項目は skip、`.c` / `.h` が無く `.py` だけのときは C 向けの項目が skip になります。
+
+設定: `c42checker.python.strict` (View の「mypy を厳格モードで実行」、既定 ON) / `python.exclude` / `python.autotypingProfile` (`safe` | `aggressive`) / `python.autotypingGuessNames`。追加の引数は `c42checker.compile.perStep` の `autotyping` / `flake8` / `mypy`。
+ツールの入れ方: `pipx install flake8 mypy autotyping`。
+
 ## インストール
 
 ### ビルド済みの `.vsix` をダウンロードする (GitHub Releases)

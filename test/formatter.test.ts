@@ -18,10 +18,10 @@ function shortenLiteral(dir: string): void {
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('is the length of the string that was given on the command line', 'len'));
 }
 
-test('c_formatter_42 は既定 OFF (ソースを書き換えるため)、段階 1 の先頭 = norminette の前に置かれる', () => {
+test('c_formatter_42 は既定 OFF (ソースを書き換えるため)、段階 1 の先頭 (autotyping の前) = norminette の前に置かれる', () => {
   assert.equal(DEFAULT_CHECKS.cFormatter, false);
   const stage1 = STEP_IDS.slice(0, STEP_IDS.indexOf('norminette') + 1);
-  assert.deepEqual(stage1, ['cFormatter', 'norminette']);
+  assert.deepEqual(stage1, ['cFormatter', 'autotyping', 'norminette']);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')) as {
     contributes: { configuration: { properties: Record<string, { default: Record<string, boolean> }> } };
   };

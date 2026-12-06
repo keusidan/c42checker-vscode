@@ -1,5 +1,6 @@
 export const STEP_IDS = [
   'cFormatter', // norminette の前に走らせる整形 (ファイルを書き換える)
+  'autotyping', // Python: 型注釈を静的に挿入する (ファイルを書き換える)
   'norminette',
   'normExtra', // Norm の (*) 規則 (norminette が検査しない規則) の、自動で判定できる部分
   'makefile', // Norm III.11 の Makefile の規則 (norminette は Makefile を検査しない)
@@ -7,6 +8,8 @@ export const STEP_IDS = [
   'clangTidy',
   'scanBuild',
   'gccAnalyzer',
+  'flake8', // Python
+  'mypy', // Python (型検査)
   'asanUbsan',
   'tsan',
   'msan',
@@ -92,6 +95,14 @@ export interface Settings {
   normExtraCheckParameterNames: boolean;
   /** normExtra の bad-variable-name で、許可する 1 文字の変数名 */
   normExtraShortNames: string[];
+  /** true なら mypy を --strict で実行する (注釈の無い関数・引数・戻り値も error)。false なら --check-untyped-defs のみ */
+  pythonStrict: boolean;
+  /** flake8 / mypy / autotyping の対象から外す .py (normExclude と同じ書式) */
+  pythonExclude: string[];
+  /** autotyping の挿入範囲: safe = --safe / aggressive = --aggressive */
+  pythonAutotypingProfile: 'safe' | 'aggressive';
+  /** true なら autotyping に --guess-common-names (引数名から型を推測) を付ける */
+  pythonAutotypingGuessNames: boolean;
   compileCflags: string[];
   compileLdflags: string[];
   compileLibs: string[];
@@ -104,6 +115,7 @@ export interface Settings {
 
 export const DEFAULT_CHECKS: Record<StepId, boolean> = {
   cFormatter: false, // ソースを書き換えるため既定は OFF
+  autotyping: false, // ソースを書き換えるため既定は OFF
   norminette: true,
   normExtra: true,
   makefile: true,
@@ -111,6 +123,8 @@ export const DEFAULT_CHECKS: Record<StepId, boolean> = {
   clangTidy: true,
   scanBuild: true,
   gccAnalyzer: true,
+  flake8: true,
+  mypy: true,
   asanUbsan: true,
   tsan: false,
   msan: false,
@@ -149,6 +163,10 @@ export const DEFAULT_SETTINGS: Settings = {
   normExtraDetectDuplicateIncludes: false,
   normExtraCheckParameterNames: true,
   normExtraShortNames: ['i', 'j', 'k', 'c', 'n', 's'],
+  pythonStrict: true,
+  pythonExclude: [],
+  pythonAutotypingProfile: 'safe',
+  pythonAutotypingGuessNames: false,
   compileCflags: [],
   compileLdflags: [],
   compileLibs: [],
@@ -174,6 +192,10 @@ export interface Tools {
   /** PATH 上の候補名。Universal Ctags かどうかは使う直前に --version で確認する */
   ctags?: string;
   cFormatter?: string;
+  flake8?: string;
+  mypy?: string;
+  /** LibCST ベースで型注釈を静的に挿入するツール (pipx install autotyping) */
+  autotyping?: string;
   /** util-linux の setarch。TSan / MSan を ASLR 無効 (setarch -R) で起動するのに使う */
   setarch?: string;
 }
@@ -190,6 +212,7 @@ export interface Context {
   tools: Tools;
   sources: string[]; // 絶対パスの .c
   headers: string[]; // 絶対パスの .h
+  pySources: string[]; // 絶対パスの .py
   includeDirs: string[]; // 絶対パス
   hasMain: boolean;
   mainFile?: string; // 設定された mainFile (絶対)。存在する場合のみ

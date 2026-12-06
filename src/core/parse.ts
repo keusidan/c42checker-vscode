@@ -367,3 +367,39 @@ export function existsFile(p: string): boolean {
     return false;
   }
 }
+
+/**
+ * flake8 の `--format=%(path)s:%(row)d:%(col)d: %(code)s %(text)s` 形式を読む。
+ * flake8 の判定 (1 件でもあれば終了コード 1) に合わせ、全て error として扱う。
+ */
+export function parseFlake8(text: string, baseDir: string, map: PathMap = identity): Diag[] {
+  const diags: Diag[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^(.+?):(\d+):(\d+): (.+)$/.exec(line.trimEnd());
+    if (!m) continue;
+    diags.push({ file: resolveFile(m[1], baseDir, map), line: Number(m[2]), col: Number(m[3]), severity: 'error', message: m[4], source: 'flake8' });
+  }
+  return dedupe(diags);
+}
+
+/**
+ * mypy の `<file>:<line>[:<col>]: (error|warning|note): <msg>  [<code>]` 形式を読む。
+ * note は直前の error の補足なので info にする (fail 判定には使わない)。
+ */
+export function parseMypy(text: string, baseDir: string, map: PathMap = identity): Diag[] {
+  const diags: Diag[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^(.+?):(\d+):(?:(\d+):)? (error|warning|note): (.*)$/.exec(line.trimEnd());
+    if (!m) continue;
+    const severity: Severity = m[4] === 'error' ? 'error' : m[4] === 'warning' ? 'warning' : 'info';
+    diags.push({
+      file: resolveFile(m[1], baseDir, map),
+      line: Number(m[2]),
+      col: m[3] ? Math.max(1, Number(m[3])) : 1,
+      severity,
+      message: m[5].trim(),
+      source: 'mypy',
+    });
+  }
+  return dedupe(diags);
+}

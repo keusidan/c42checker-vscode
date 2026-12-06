@@ -45,12 +45,17 @@ export async function prepare(ctx: Context): Promise<StepOutcome> {
     return { status: 'fail', diags: [], log: log + `.c42checker/ を準備できませんでした: ${String(e)}\n`, reason: '.c42checker/ を準備できません' };
   }
 
+  if (ctx.sources.length === 0 && ctx.pySources.length > 0) {
+    say(`対象: .py ${ctx.pySources.length} 件 (C のソースは無いため、compile_commands.json などの C 向けの準備は行いません)`);
+    fs.mkdirSync(ctx.workDir, { recursive: true });
+    return { status: 'pass', diags: [], log };
+  }
   if (ctx.sources.length === 0) {
     return {
       status: 'fail',
       diags: [],
-      log: log + `${ctx.targetRoot} に .c ファイルがありません\n`,
-      reason: '対象の .c ファイルがありません',
+      log: log + `${ctx.targetRoot} に .c / .py ファイルがありません\n`,
+      reason: '対象の .c / .py ファイルがありません',
       hint: '設定 `c42checker.targetDir` を確認してください',
     };
   }

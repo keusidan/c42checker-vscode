@@ -2,7 +2,7 @@
   "name": "c42checker",
   "displayName": "c42checker",
   "description": "42 Tokyo (C / 42 Norm) 向けの検証ツール一式を、段階的に fail-fast で実行し、F5 (CodeLLDB) と連携する司令塔",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "keusidan",
   "icon": "media/icon_Claude-11-06-2026_19-26-41.png",
   "license": "MIT",
@@ -361,6 +361,7 @@
           "type": "object",
           "default": {
             "cFormatter": false,
+            "autotyping": false,
             "norminette": true,
             "normExtra": true,
             "makefile": true,
@@ -368,6 +369,8 @@
             "clangTidy": true,
             "scanBuild": true,
             "gccAnalyzer": true,
+            "flake8": true,
+            "mypy": true,
             "asanUbsan": true,
             "tsan": false,
             "msan": false,
@@ -376,7 +379,7 @@
             "cbmc": false,
             "framaC": false
           },
-          "description": "チェックボックスの状態 (View から変更すると自動で保存されます)。cFormatter (c_formatter_42) はソースを書き換えるため、TSan / MSan と同じく既定で OFF。複数の sanitizer を選ぶと、項目ごとに別ビルドで順に実行されます。",
+          "description": "チェックボックスの状態 (View から変更すると自動で保存されます)。cFormatter (c_formatter_42) はソースを書き換えるため、TSan / MSan と同じく既定で OFF。複数の sanitizer を選ぶと、項目ごとに別ビルドで順に実行されます。 autotyping (型注釈の自動挿入) もソースを書き換えるため既定で OFF。flake8 / mypy は .py があるときだけ実行されます (無ければ skip)。",
           "additionalProperties": {
             "type": "boolean"
           }
@@ -476,7 +479,7 @@
         "c42checker.compile.perStep": {
           "type": "object",
           "additionalProperties": false,
-          "markdownDescription": "**項目ごと**に、その項目のツールにだけ追加する引数。キーは `c42checker.checks` と同じ項目名。\n\n- `warnings` / `gccAnalyzer` / `asanUbsan` / `tsan` / `msan`: **コンパイラへの引数**\n- `clangTidy`: **clang-tidy 自身のオプション** (コンパイラへの引数は `compile.cflags`)\n- `scanBuild`: **scan-build のオプション** (例: `-enable-checker`)\n- `valgrind`: **valgrind のオプション** (例: `--suppressions=...`)\n- `norminette` / `cFormatter` / `cbmc` / `framaC`: 各コマンドの引数\n\n例: `{ \"warnings\": [\"-Wno-unused-parameter\"], \"valgrind\": [\"--suppressions=${workspaceFolder}/readline.supp\"] }`",
+          "markdownDescription": "**項目ごと**に、その項目のツールにだけ追加する引数。キーは `c42checker.checks` と同じ項目名。\n\n- `warnings` / `gccAnalyzer` / `asanUbsan` / `tsan` / `msan`: **コンパイラへの引数**\n- `clangTidy`: **clang-tidy 自身のオプション** (コンパイラへの引数は `compile.cflags`)\n- `scanBuild`: **scan-build のオプション** (例: `-enable-checker`)\n- `valgrind`: **valgrind のオプション** (例: `--suppressions=...`)\n- `norminette` / `cFormatter` / `cbmc` / `framaC` / `autotyping` / `flake8` / `mypy`: 各コマンドの引数\n\n例: `{ \"warnings\": [\"-Wno-unused-parameter\"], \"valgrind\": [\"--suppressions=${workspaceFolder}/readline.supp\"] }`",
           "properties": {
             "asanUbsan": {
               "type": "array",
@@ -484,6 +487,13 @@
                 "type": "string"
               },
               "markdownDescription": "ASan + UBSan ビルドの clang への引数"
+            },
+            "autotyping": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "markdownDescription": "autotyping への引数 (例: `[\"--annotate-optional\", \"uid:my_types.Uid\"]`)"
             },
             "cFormatter": {
               "type": "array",
@@ -505,6 +515,13 @@
                 "type": "string"
               },
               "markdownDescription": "clang-tidy 自身のオプション (`--` より前)"
+            },
+            "flake8": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "markdownDescription": "flake8 への引数 (例: `[\"--max-line-length=100\"]`)"
             },
             "framaC": {
               "type": "array",
@@ -540,6 +557,13 @@
                 "type": "string"
               },
               "markdownDescription": "MSan ビルドの clang への引数"
+            },
+            "mypy": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "markdownDescription": "mypy への引数 (例: `[\"--ignore-missing-imports\"]`)"
             },
             "normExtra": {
               "type": "array",
@@ -606,6 +630,33 @@
               "tests/"
             ]
           ]
+        },
+        "c42checker.python.strict": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "`true` (既定) なら、mypy を `--strict` で実行します。**注釈の無い関数・引数・戻り値も error** になります (事前チェック優先)。\n\n`false` にすると `--check-untyped-defs` だけで実行します。`autotyping` で埋められなかった注釈は、mypy がここで指摘します。"
+        },
+        "c42checker.python.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "**autotyping / flake8 / mypy の対象から外す .py**。書式は `normExclude` と同じです (`/` を含まなければファイル名、含めばルートからの相対パス、`/` で終われば配下の全て)。\n\n例: `[\"tests/\", \"setup.py\"]`"
+        },
+        "c42checker.python.autotypingProfile": {
+          "type": "string",
+          "enum": [
+            "safe",
+            "aggressive"
+          ],
+          "default": "safe",
+          "markdownDescription": "autotyping の挿入範囲。\n\n- `safe` (`--safe`): `-> None` / 戻り値が literal の関数 / 魔法メソッド。常に安全な変更だけ\n- `aggressive` (`--aggressive`): さらに、既定値が `True` / `False` / int / float / str / bytes の引数への注釈なども挿入する。新しい型エラーが出ることがある"
+        },
+        "c42checker.python.autotypingGuessNames": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "`true` にすると autotyping に `--guess-common-names` を付け、**引数名から型を推測**して注釈を挿入します (例: `verbose` は `bool`)。名前に基づく推測なので、既定は OFF です。"
         },
         "c42checker.proto.skipExisting": {
           "type": "boolean",

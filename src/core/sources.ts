@@ -1,17 +1,19 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const SKIP_DIRS = new Set(['.git', '.c42checker', 'node_modules', '.vscode', '.cache', 'out', 'dist']);
+const SKIP_DIRS = new Set(['.git', '.c42checker', 'node_modules', '.vscode', '.cache', 'out', 'dist', '__pycache__', 'venv', 'site-packages']);
 
 export interface SourceScan {
   sources: string[];
   headers: string[];
+  pySources: string[];
 }
 
 /** targetRoot 以下の .c / .h を再帰的に集める (隠しディレクトリと .c42checker は除外)。 */
 export function scanSources(targetRoot: string): SourceScan {
   const sources: string[] = [];
   const headers: string[] = [];
+  const pySources: string[] = [];
   const walk = (dir: string) => {
     let entries: fs.Dirent[];
     try {
@@ -28,11 +30,12 @@ export function scanSources(targetRoot: string): SourceScan {
       } else if (e.isFile()) {
         if (e.name.endsWith('.c')) sources.push(full);
         else if (e.name.endsWith('.h')) headers.push(full);
+        else if (e.name.endsWith('.py')) pySources.push(full);
       }
     }
   };
   walk(targetRoot);
-  return { sources, headers };
+  return { sources, headers, pySources };
 }
 
 /** コメントと文字列リテラルを空白に置き換える (main の検出を誤らせないため)。 */

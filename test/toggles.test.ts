@@ -31,7 +31,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'
   };
 };
 
-test('「設定」グループに、真偽値の設定 8 つが並ぶ (5 つは指定されたもの + include の削除と二重指定の検出 + Makefile を無視する)', () => {
+test('「設定」グループに、真偽値の設定 9 つが並ぶ (5 つは指定されたもの + include の削除と二重指定の検出 + Makefile を無視する + mypy の厳格モード)', () => {
   const t = tree();
   assert.deepEqual(
     settingItems(t).map((x) => x.item.label),
@@ -40,6 +40,7 @@ test('「設定」グループに、真偽値の設定 8 つが並ぶ (5 つは�
       'ASan 付きデバッグ',
       'Makefile を無視する',
       'Makefile の check ターゲットを使う',
+      'mypy を厳格モード (--strict) で実行',
       '実行時 (段階 0) にプロトタイプを同期',
       '保存時にプロトタイプを同期',
       '使っていない #include を削除',
@@ -48,9 +49,14 @@ test('「設定」グループに、真偽値の設定 8 つが並ぶ (5 つは�
   );
 });
 
-test('既定: 8 つともすべて OFF (プロトタイプの同期は実行時・保存時とも OFF。ソースを書き換える設定は全て OFF)', () => {
+test('既定: mypy の厳格モードだけ ON、残り 8 つは OFF (プロトタイプの同期は実行時・保存時とも OFF。ソースを書き換える設定は全て OFF)', () => {
   const t = tree();
-  assert.ok(settingItems(t).every((x) => x.item.checkboxState === U.Unchecked));
+  for (const x of settingItems(t)) {
+    const expected = x.item.label === 'mypy を厳格モード (--strict) で実行' ? U.Checked : U.Unchecked;
+    assert.equal(x.item.checkboxState, expected, String(x.item.label));
+  }
+  assert.equal(DEFAULT_SETTINGS.pythonStrict, true);
+  assert.equal(pkg.contributes.configuration.properties['c42checker.python.strict'].default, true);
   assert.equal(DEFAULT_SETTINGS.protoSyncOnRun, false);
   assert.equal(DEFAULT_SETTINGS.protoSyncOnSave, false);
   for (const k of ['c42checker.proto.syncOnRun', 'c42checker.proto.syncOnSave']) {
@@ -64,11 +70,15 @@ test('設定 → チェックボックス: settings.json の値の変更が、�
   state.config['c42checker.debug.sanitizer'] = true;
   state.config['c42checker.ignoreMakefile'] = true;
   state.config['c42checker.useMakeCheckTarget'] = true;
+  state.config['c42checker.python.strict'] = true;
   state.config['c42checker.proto.syncOnRun'] = true;
   state.config['c42checker.proto.syncOnSave'] = true;
   state.config['c42checker.normExtra.removeUnusedIncludes'] = true;
   state.config['c42checker.normExtra.detectDuplicateIncludes'] = true;
   assert.ok(settingItems(t).every((x) => x.item.checkboxState === U.Checked));
+  state.config['c42checker.python.strict'] = false;
+  assert.equal(settingItems(t)[4].item.checkboxState, U.Unchecked, 'python.strict を false にすると OFF');
+  state.config['c42checker.python.strict'] = true;
   state.config['c42checker.failFast'] = 'stage';
   assert.equal(settingItems(t)[0].item.checkboxState, U.Unchecked, '"stage" は OFF');
 });
@@ -84,11 +94,13 @@ test('チェックボックス → 設定: 対応するキーに書き込む (fa
   await t.onCheckbox([[items[5].node, U.Checked]]);
   await t.onCheckbox([[items[6].node, U.Checked]]);
   await t.onCheckbox([[items[7].node, U.Checked]]);
+  await t.onCheckbox([[items[8].node, U.Checked]]);
   assert.deepEqual(state.updates, [
     { key: 'c42checker.failFast', value: 'step' },
     { key: 'c42checker.debug.sanitizer', value: true },
     { key: 'c42checker.ignoreMakefile', value: true },
     { key: 'c42checker.useMakeCheckTarget', value: true },
+    { key: 'c42checker.python.strict', value: true },
     { key: 'c42checker.proto.syncOnRun', value: true },
     { key: 'c42checker.proto.syncOnSave', value: true },
     { key: 'c42checker.normExtra.removeUnusedIncludes', value: true },
