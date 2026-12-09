@@ -27,6 +27,8 @@ jobs:
           sudo apt-get install -y clang clang-tidy clang-tools gcc valgrind universal-ctags pipx
           pipx install norminette
           pipx install c-formatter-42
+          pipx install flake8
+          pipx install mypy
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Install tools (macOS)
@@ -37,6 +39,8 @@ jobs:
           brew install llvm gcc universal-ctags pipx
           pipx install norminette
           pipx install c-formatter-42
+          pipx install flake8
+          pipx install mypy
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - run: npm ci
