@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { runNormExtra, runNorminette, normTargets } from './steps';
-import type { Context, Diag } from './types';
+import type { Context, Diag, Tools } from './types';
 
 export interface NormSaveResult {
   file: string;
@@ -10,6 +10,8 @@ export interface NormSaveResult {
   ran: ('norminette' | 'normExtra')[];
   /** 検査できなかった理由 (ログ用)。対象外・ツール無し・タイムアウトなど */
   notes: string[];
+  /** 未インストールのために実行できなかったツール (導入手順の案内に使う) */
+  missingTools: (keyof Tools)[];
 }
 
 /**
@@ -20,7 +22,7 @@ export interface NormSaveResult {
  */
 export async function analyzeNormOnSave(ctx: Context, file: string): Promise<NormSaveResult> {
   const abs = path.resolve(file);
-  const result: NormSaveResult = { file: abs, diags: [], ran: [], notes: [] };
+  const result: NormSaveResult = { file: abs, diags: [], ran: [], notes: [], missingTools: [] };
   if (!normTargets(ctx).some((f) => path.resolve(f) === abs)) {
     result.notes.push('検査の対象外です (targetDir の外、または c42checker.normExclude で除外)');
     return result;
@@ -31,6 +33,7 @@ export async function analyzeNormOnSave(ctx: Context, file: string): Promise<Nor
     result.notes.push('norminette: ビューでチェックが外れているため、実行しません');
   } else if (!ctx.tools.norminette) {
     result.notes.push('norminette: 見つからないため、実行しません');
+    result.missingTools.push('norminette');
   } else {
     const r = await runNorminette(ctx, [abs]);
     result.ran.push('norminette');

@@ -46,6 +46,8 @@ export interface StepOutcome {
   reason?: string;
   /** skip のときの対処案 */
   hint?: string;
+  /** 未インストールのために skip したツール (導入手順の案内に使う) */
+  missingTool?: keyof Tools;
 }
 
 export interface StepResult extends StepOutcome {

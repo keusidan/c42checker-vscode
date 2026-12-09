@@ -1,11 +1,14 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { createContext } from '../core/context';
+import { ensureGitignore } from '../core/workdir';
+import { installGuide } from '../core/guide';
 import { planFileHeader } from '../core/header';
 import { analyzeNormOnSave } from '../core/normsave';
 import type { Diag } from '../core/types';
 import { isFileDirty, readSettings, workspaceRoot } from './config';
 import type { Problems } from './diagnostics';
+import { offerInstallGuide } from './installGuide';
 import type { Outputs } from './output';
 import type { Runner } from './runner';
 
@@ -24,6 +27,9 @@ export class NormOnSave implements vscode.Disposable {
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly aborts = new Map<string, AbortController>();
   private readonly docs = new Map<string, vscode.TextDocument>();
+  /** 導入手順を案内済みのツール (同じ案内を、保存のたびに出さない) */
+  private readonly offered = new Set<string>();
+  private gitignoreChecked = false;
   private chain: Promise<void> = Promise.resolve();
 
   constructor(
@@ -59,6 +65,15 @@ export class NormOnSave implements vscode.Disposable {
       const ctx = createContext({ root, settings, signal: abort.signal, isFileDirty, io: { log: () => undefined } });
       const rel = path.relative(root, file);
       const out = this.outputs.get(CHANNEL);
+      // 保存時の自動処理 (ヘッダ・検査) を行うプロジェクトでは、実行しなくても .c42checker/ を .gitignore に入れる (1 セッションに 1 回確かめる)
+      if (!this.gitignoreChecked) {
+        this.gitignoreChecked = true;
+        try {
+          if (ensureGitignore(root)) out.appendLine('.gitignore に .c42checker/ を追記しました');
+        } catch (e) {
+          out.appendLine(`.gitignore に .c42checker/ を追記できませんでした: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
       const notes: string[] = [];
       const headerDiags: Diag[] = [];
 
@@ -88,6 +103,12 @@ export class NormOnSave implements vscode.Disposable {
       this.problems.replaceNorm(r.file, diags);
       const count = (src: string) => r.diags.filter((d) => d.source === src).length;
       notes.push(...r.notes);
+      const fresh = r.missingTools.filter((t) => !this.offered.has(t));
+      if (fresh.length > 0) {
+        fresh.forEach((t) => this.offered.add(t));
+        out.appendLine(installGuide(fresh));
+        offerInstallGuide(this.outputs, fresh, '保存時の検査');
+      }
       out.appendLine(
         `[保存時] ${rel}: ${diags.length === 0 ? '指摘なし' : `${diags.length} 件 (norminette ${count('norminette')} / Norm (*) ${count('norm-extra')}${headerDiags.length ? ' / 42 ヘッダ 1' : ''})`}` +
           (notes.length ? ` — ${notes.join(' / ')}` : ''),

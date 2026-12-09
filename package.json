@@ -137,6 +137,10 @@
         "title": "反映案をキャンセル",
         "category": "c42checker",
         "icon": "$(close)"
+      },
+      {
+        "command": "c42checker.showInstallGuide",
+        "title": "c42checker: 足りないツールの導入手順を表示"
       }
     ],
     "menus": {

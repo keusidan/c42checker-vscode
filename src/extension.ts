@@ -9,6 +9,9 @@ import { STEP_IDS, type StepId } from './core/types';
 import { dirSize, resetWorkDir } from './core/workdir';
 import { isFileDirty, readSettings, workspaceRoot } from './ui/config';
 import { Problems } from './ui/diagnostics';
+import { missingForChecks } from './core/guide';
+import { detectTools } from './core/tools';
+import { showInstallGuide } from './ui/installGuide';
 import { NormOnSave } from './ui/normOnSave';
 import { checkEnvironment } from './ui/envCheck';
 import { generateDebugConfig, proposeAbortOnTaskErrors, suggestAbortIfNeeded } from './ui/launchGen';
@@ -133,6 +136,11 @@ export function activate(context: vscode.ExtensionContext): void {
     reg('c42checker.selectProtoHeader', () => proto.selectHeader()),
     reg('c42checker.applyProposal', () => proto.applyProposal()),
     reg('c42checker.cancelProposal', () => proto.cancelProposal()),
+    reg('c42checker.showInstallGuide', () => {
+      const missing = missingForChecks(readSettings(), detectTools());
+      if (missing.length === 0) void vscode.window.showInformationMessage('c42checker: チェックを入れている項目に必要なツールは、すべて見つかっています。');
+      else showInstallGuide(outputs, missing);
+    }),
     reg('c42checker.showLog', (name?: string) => outputs.get(typeof name === 'string' ? name : 'main').show(true)),
     reg('c42checker.runArgs', () => shellQuoteArgs(readSettings().runArgs)),
     reg('c42checker.generateDebugConfig', () => generateDebugConfig()),

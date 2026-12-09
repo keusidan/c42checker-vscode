@@ -148,6 +148,20 @@ Makefile が無いプロジェクトでは skip です。Makefile が実行す�
 - 既にヘッダがあるファイルは触りません (日時の更新もしません。ヘッダの中身の不備は、norminette と Norm (*) の `42header` 規則が指摘します)。
 - 対象は `targetDir` 内で `normExclude` に一致しないファイルです (既定では `main.c` には追加しません)。保存後に編集中のファイルには追加せず、次の保存で追加します。
 
+### 足りないツールの導入手順の案内
+
+必要なツールが見つからないときは、**導入手順を案内します** (OS に合わせた手順です。Linux は Debian / Ubuntu と Arch、macOS は Homebrew。pip 系のツールは pipx で入れる手順と、pipx 自体の入れ方も添えます)。
+
+- **実行したとき**: ツールが無いために skip した項目があれば、結果の末尾に手順をログ (Output「c42checker」) へ書き、ウィンドウ (通知) で知らせます。通知の「導入手順を表示」で、専用の Output「c42checker: ツールの導入手順」を開きます。
+- **保存時の自動検査で norminette が無いとき**: 同じ案内を、1 セッションに 1 回だけ出します。
+- **コマンド「c42checker: 足りないツールの導入手順を表示」**: チェックを入れている項目が使うツールのうち、見つかっていないものの手順をまとめて表示します。
+
+導入のコマンドは、この拡張を作った環境では実行して確かめていません (パッケージ名は OS やバージョンで変わることがあります)。
+
+### `.gitignore` への `.c42checker/` の自動追記
+
+作業ディレクトリ `.c42checker/` は、実行のたび (段階 0) に、`.gitignore` に無ければ自動で追記します。保存時の自動処理 (42 ヘッダの追加・検査) を行うプロジェクトでも、実行しなくても、最初の保存のときに追記します (1 セッションに 1 回確かめます)。`.gitignore` が無ければ新しく作ります。
+
 ### 関数の引数についての norminette の指摘を除く
 
 `c42checker.norminette.ignoreParameterErrors` (既定: `false`) を `true` にすると、norminette の指摘のうち**関数の引数についてのもの**を結果から除きます。
@@ -521,7 +535,7 @@ Node.js 22 以上が必要です (`.nvmrc`、`package.json` の `engines`)。
 npm ci
 npm run typecheck   # tsc --noEmit
 npm run build       # esbuild で dist/extension.js に bundle
-npm test            # 304 件。実際のツール (norminette / clang / valgrind など) があれば使い、無ければ該当項目は skip
+npm test            # 310 件。実際のツール (norminette / clang / valgrind など) があれば使い、無ければ該当項目は skip
 npm run package     # .vsix を作る
 ```
 

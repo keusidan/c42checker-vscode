@@ -32,6 +32,8 @@ import type { Context, Diag, Stage, StepId, StepOutcome, Tools } from './types';
 export interface Skip {
   reason: string;
   hint?: string;
+  /** 未インストールのために skip する場合の、そのツール */
+  missingTool?: keyof Tools;
 }
 
 export interface StepDef {
@@ -51,7 +53,7 @@ const NO_SOURCES: Skip = {
 };
 
 function needTool(ctx: Context, key: keyof Tools, label: string): Skip | undefined {
-  return ctx.tools[key] ? undefined : { reason: `${label} が見つかりません`, hint: INSTALL_HINTS[key] };
+  return ctx.tools[key] ? undefined : { reason: `${label} が見つかりません`, hint: INSTALL_HINTS[key], missingTool: key };
 }
 
 function first(...skips: (Skip | undefined)[]): Skip | undefined {

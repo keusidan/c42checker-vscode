@@ -3,7 +3,9 @@ import { createContext } from '../core/context';
 import { runPipeline, type PipelineReport } from '../core/pipeline';
 import type { StepId, StepResult } from '../core/types';
 import { isFileDirty, readSettings, selectedSteps, workspaceRoot } from './config';
+import { installGuide, missingTools } from '../core/guide';
 import { Problems } from './diagnostics';
+import { offerInstallGuide } from './installGuide';
 import { Outputs } from './output';
 
 export type RunMode = 'check' | 'pre-debug' | 'build-debug';
@@ -138,6 +140,12 @@ export class Runner implements vscode.Disposable {
     for (const n of report.notRun) say(`  ・ ${n.label}: 実行していません (前の失敗のため)`);
     if (report.skipped.length) {
       say(`\n⚠ skip が ${report.skipped.length} 件あります (失敗ではありません): ${report.skipped.map((s) => s.label).join(', ')}`);
+    }
+    // 未インストールのツールのために skip した項目があれば、導入手順を標準の出力 (ログ) に書き、ウィンドウでも知らせる
+    const missing = missingTools(report.skipped);
+    if (missing.length > 0) {
+      say(`\n${installGuide(missing)}`);
+      offerInstallGuide(this.outputs, missing, `${report.skipped.filter((r) => r.missingTool).length} 件の項目を skip した`);
     }
     const show = () => this.outputs.get('main').show(true);
     if (!report.ok && report.stoppedAt) {
