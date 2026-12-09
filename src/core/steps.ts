@@ -354,26 +354,31 @@ const norminette: StepDef = {
       ctx.sources.length + ctx.headers.length > 0 && normTargets(ctx).length === 0 ? NO_NORM_TARGETS : undefined,
     ),
   async run(ctx) {
-    const files = normTargets(ctx).map((f) => path.relative(ctx.root, f)); // c42checker.normExclude (既定: main.c) は検査しない
-    const bin = ctx.tools.norminette!;
-    const args = [...stepArgs(ctx, 'norminette'), ...files];
-    const r = await exec(bin, args, { cwd: ctx.root, timeoutMs: staticMs(ctx), signal: ctx.signal });
-    let output = stripAnsi(r.output);
-    let code = r.code;
-    let note = '';
-    if (ctx.settings.norminetteIgnoreParameterErrors) {
-      // 関数の引数についての指摘 (TOO_MANY_ARGS など) は、結果から除く。他の指摘が残らなければ、終了コードの失敗も取り消す
-      const f = dropNorminetteErrors(output, NORMINETTE_PARAMETER_CODES);
-      if (f.dropped > 0) {
-        output = f.text;
-        if (f.remaining === 0 && !/: Error!$/m.test(f.text) && !r.error && !r.timedOut) code = 0;
-        note = `(c42checker.norminette.ignoreParameterErrors: 関数の引数についての指摘を ${f.dropped} 件、結果から除きました: ${NORMINETTE_PARAMETER_CODES.join(' / ')})\n`;
-      }
-    }
-    const diags = parseNorminette(output, ctx.root);
-    return verdict(code, diags, cmdline(bin, args) + note + norminetteLog(diags, output, code, files.length), { error: r.error, timedOut: r.timedOut });
+    return runNorminette(ctx, normTargets(ctx)); // c42checker.normExclude (既定: main.c) は検査しない
   },
 };
+
+/** norminette を、指定したファイル (絶対パス) だけに実行する。通常の実行 (全ファイル) と、保存時の自動検査 (保存したファイルだけ) で共有する。 */
+export async function runNorminette(ctx: Context, targets: readonly string[]): Promise<StepOutcome> {
+  const files = targets.map((f) => path.relative(ctx.root, f));
+  const bin = ctx.tools.norminette!;
+  const args = [...stepArgs(ctx, 'norminette'), ...files];
+  const r = await exec(bin, args, { cwd: ctx.root, timeoutMs: staticMs(ctx), signal: ctx.signal });
+  let output = stripAnsi(r.output);
+  let code = r.code;
+  let note = '';
+  if (ctx.settings.norminetteIgnoreParameterErrors) {
+    // 関数の引数についての指摘 (TOO_MANY_ARGS など) は、結果から除く。他の指摘が残らなければ、終了コードの失敗も取り消す
+    const f = dropNorminetteErrors(output, NORMINETTE_PARAMETER_CODES);
+    if (f.dropped > 0) {
+      output = f.text;
+      if (f.remaining === 0 && !/: Error!$/m.test(f.text) && !r.error && !r.timedOut) code = 0;
+      note = `(c42checker.norminette.ignoreParameterErrors: 関数の引数についての指摘を ${f.dropped} 件、結果から除きました: ${NORMINETTE_PARAMETER_CODES.join(' / ')})\n`;
+    }
+  }
+  const diags = parseNorminette(output, ctx.root);
+  return verdict(code, diags, cmdline(bin, args) + note + norminetteLog(diags, output, code, files.length), { error: r.error, timedOut: r.timedOut });
+}
 
 /**
  * 設定 normExtra.removeUnusedIncludes: コンパイラで未使用と確かめた include (error) をファイルから削除する。
@@ -421,120 +426,128 @@ const normExtraStep: StepDef = {
       ctx.sources.length + ctx.headers.length > 0 && normTargets(ctx).length === 0 ? NO_NORM_TARGETS : undefined,
     ),
   async run(ctx) {
-    let log = '$ Norm v4.1 の (*) 規則の検査 (この拡張の内蔵)\n';
-    // プロジェクト内のヘッダが提供する名前は ctags で取り出す (無ければ、プロジェクト内のヘッダの include は判定しない)
-    let headerSymbols: Map<string, Set<string>> | undefined;
-    const ct = await resolveCtags();
-    if (ct.bin) {
-      const sym = await runCtagsSymbols(ct.bin, ctx.headers, ctx.root, staticMs(ctx), ctx.signal);
-      if (sym.ok) headerSymbols = sym.byFile;
-      else log += `(ctags が失敗したため、プロジェクト内のヘッダの include の判定は行いません: ${sym.error})\n`;
-    } else {
-      log += `(universal-ctags が無いため、プロジェクト内のヘッダの include の判定は行いません: ${ct.reason})\n`;
-    }
-    const disabled = new Set(ctx.settings.normExtraDisable);
-    const base = {
-      root: ctx.root,
-      files: normTargets(ctx),
-      allSources: ctx.sources,
-      allHeaders: ctx.headers,
-      includeDirs: ctx.includeDirs,
-      disabled,
-      shortNames: new Set(ctx.settings.normExtraShortNames),
-      headerSymbols,
-      detectDuplicateIncludes: ctx.settings.normExtraDetectDuplicateIncludes,
-      checkParameterNames: ctx.settings.normExtraCheckParameterNames,
-    };
-    // 使っていない include は、コンパイラで確かめる (include を 1 行ずつ外して、診断が増えるかを見る)。clang が無い / 判定できないファイルは、名前の表で判定する
-    let includeVerdicts: { judged: ReadonlySet<string>; findings: readonly Finding[] } | undefined;
-    let removedIncludes = 0;
-    if (!disabled.has('unused-include')) {
-      const resolver = { allHeaders: ctx.headers, includeDirs: ctx.includeDirs };
-      // ヘッダ → それを include しているファイル。ヘッダの include の判定では、そのヘッダを (ヘッダ経由で) 使う全ての .c で確かめる
-      const includedBy = new Map<string, string[]>();
-      for (const file of [...ctx.sources, ...(ctx.mainFile ? [ctx.mainFile] : []), ...ctx.headers]) {
-        for (const inc of listIncludes(file)) {
-          const target = inc.system ? undefined : resolveLocal(file, inc.name, resolver);
-          if (target) includedBy.set(target, [...(includedBy.get(target) ?? []), file]);
-        }
-      }
-      const includersOf = (header: string): string[] => {
-        const found = new Set<string>();
-        const seen = new Set<string>([header]);
-        const stack = [header];
-        while (stack.length > 0) {
-          for (const user of includedBy.get(stack.pop()!) ?? []) {
-            if (user.endsWith('.c')) found.add(user);
-            else if (!seen.has(user)) {
-              seen.add(user);
-              stack.push(user);
-            }
-          }
-        }
-        return [...found];
-      };
-      // 名前の表 / ctags で「使っている」と分かる include はコンパイルしない (コンパイルするのは、使っていないように見えるものと、表にないヘッダだけ)
-      const suspects = suspectIncludes(base);
-      const r = await judgeIncludes({
-        ctx,
-        files: base.files,
-        includesOf: (file) => suspects.get(file) ?? [],
-        includersOf,
-        flags: [...incFlags(ctx), ...extraCflags(ctx)],
-      });
-      log += r.log;
-      includeVerdicts = r;
-      if (ctx.settings.normExtraRemoveUnusedIncludes) {
-        const fixed = await removeUnusedIncludes(ctx, r.findings);
-        log += fixed.log;
-        removedIncludes = fixed.removed;
-        includeVerdicts = { judged: r.judged, findings: fixed.remaining };
-      }
-    }
-    const findings = normExtra({ ...base, includeVerdicts });
-    const errors = findings.filter((f) => f.strength === 'error');
-    const reviews = findings.filter((f) => f.strength === 'review');
-    const diags: Diag[] = findings.map((f: Finding) => ({
-      file: f.file,
-      line: f.line,
-      col: 1,
-      severity: f.strength === 'error' ? 'error' : 'warning',
-      message: `[${f.rule}] ${f.message}`,
-      source: 'norm-extra',
-    }));
-
-    // 指摘を先頭に出す (絶対パスの パス:行 は Ctrl+クリックで開ける)。問題のない規則は 1 行にまとめる
-    log += '\n';
-    if (findings.length === 0) log += '指摘はありません\n';
-    for (const f of findings) log += `${f.file}:${f.line}: ${f.strength} [${f.rule}] ${f.message}\n`;
-    log += '\n検査した規則 (error = fail / review = 人の目で確認):\n';
-    const clean: string[] = [];
-    for (const r of RULES) {
-      const mine = findings.filter((f) => f.rule === r.id);
-      if (disabled.has(r.id)) log += `  [${r.id}] Norm ${r.norm}: ${r.title} → 無効 (設定で除外)\n`;
-      else if (mine.length === 0) clean.push(`[${r.id}]`);
-      else log += `  [${r.id}] Norm ${r.norm}: ${r.title} → ${mine.filter((f) => f.strength === 'error').length} error / ${mine.filter((f) => f.strength === 'review').length} review\n`;
-    }
-    if (clean.length > 0) log += `  問題なし: ${clean.join(' ')}\n`;
-    log += `\n--- 機械では判定できない項目 (評価で人が見ます。提出前に自分で確認してください) ---\n`;
-    for (const m of MANUAL_ITEMS) log += `  [ ] ${m.norm}: ${m.text}\n`;
-
-    const failReviews = ctx.settings.normExtraReviewAsFail && reviews.length > 0;
-    const failed = errors.length > 0 || failReviews;
-    const parts = [
-      removedIncludes ? `使っていない #include を ${removedIncludes} 個削除しました` : '',
-      errors.length ? `error ${errors.length} 件` : '',
-      reviews.length ? `review ${reviews.length} 件${failReviews ? '' : ' (fail にはしません)'}` : '',
-    ].filter(Boolean);
-    return {
-      status: failed ? 'fail' : 'pass',
-      diags,
-      log,
-      reason: parts.length ? parts.join('、') : undefined,
-      hint: failed ? '設定 `c42checker.normExtra.disable` で、誤検知が続く規則だけを外せます (規則の id はログの [ ] の中)' : undefined,
-    };
+    return runNormExtra(ctx, normTargets(ctx), { fix: true });
   },
 };
+
+/**
+ * Norm (*) 規則の検査を、指定したファイル (絶対パス) だけに実行する。通常の実行 (全ファイル) と、保存時の自動検査 (保存したファイルだけ) で共有する。
+ * fix が false なら、ファイルを書き換えない (設定 normExtra.removeUnusedIncludes があっても、未使用の include を削除しない)。
+ */
+export async function runNormExtra(ctx: Context, targets: readonly string[], opts: { fix: boolean }): Promise<StepOutcome> {
+  let log = '$ Norm v4.1 の (*) 規則の検査 (この拡張の内蔵)\n';
+  // プロジェクト内のヘッダが提供する名前は ctags で取り出す (無ければ、プロジェクト内のヘッダの include は判定しない)
+  let headerSymbols: Map<string, Set<string>> | undefined;
+  const ct = await resolveCtags();
+  if (ct.bin) {
+    const sym = await runCtagsSymbols(ct.bin, ctx.headers, ctx.root, staticMs(ctx), ctx.signal);
+    if (sym.ok) headerSymbols = sym.byFile;
+    else log += `(ctags が失敗したため、プロジェクト内のヘッダの include の判定は行いません: ${sym.error})\n`;
+  } else {
+    log += `(universal-ctags が無いため、プロジェクト内のヘッダの include の判定は行いません: ${ct.reason})\n`;
+  }
+  const disabled = new Set(ctx.settings.normExtraDisable);
+  const base = {
+    root: ctx.root,
+    files: [...targets],
+    allSources: ctx.sources,
+    allHeaders: ctx.headers,
+    includeDirs: ctx.includeDirs,
+    disabled,
+    shortNames: new Set(ctx.settings.normExtraShortNames),
+    headerSymbols,
+    detectDuplicateIncludes: ctx.settings.normExtraDetectDuplicateIncludes,
+    checkParameterNames: ctx.settings.normExtraCheckParameterNames,
+  };
+  // 使っていない include は、コンパイラで確かめる (include を 1 行ずつ外して、診断が増えるかを見る)。clang が無い / 判定できないファイルは、名前の表で判定する
+  let includeVerdicts: { judged: ReadonlySet<string>; findings: readonly Finding[] } | undefined;
+  let removedIncludes = 0;
+  if (!disabled.has('unused-include')) {
+    const resolver = { allHeaders: ctx.headers, includeDirs: ctx.includeDirs };
+    // ヘッダ → それを include しているファイル。ヘッダの include の判定では、そのヘッダを (ヘッダ経由で) 使う全ての .c で確かめる
+    const includedBy = new Map<string, string[]>();
+    for (const file of [...ctx.sources, ...(ctx.mainFile ? [ctx.mainFile] : []), ...ctx.headers]) {
+      for (const inc of listIncludes(file)) {
+        const target = inc.system ? undefined : resolveLocal(file, inc.name, resolver);
+        if (target) includedBy.set(target, [...(includedBy.get(target) ?? []), file]);
+      }
+    }
+    const includersOf = (header: string): string[] => {
+      const found = new Set<string>();
+      const seen = new Set<string>([header]);
+      const stack = [header];
+      while (stack.length > 0) {
+        for (const user of includedBy.get(stack.pop()!) ?? []) {
+          if (user.endsWith('.c')) found.add(user);
+          else if (!seen.has(user)) {
+            seen.add(user);
+            stack.push(user);
+          }
+        }
+      }
+      return [...found];
+    };
+    // 名前の表 / ctags で「使っている」と分かる include はコンパイルしない (コンパイルするのは、使っていないように見えるものと、表にないヘッダだけ)
+    const suspects = suspectIncludes(base);
+    const r = await judgeIncludes({
+      ctx,
+      files: base.files,
+      includesOf: (file) => suspects.get(file) ?? [],
+      includersOf,
+      flags: [...incFlags(ctx), ...extraCflags(ctx)],
+    });
+    log += r.log;
+    includeVerdicts = r;
+    if (opts.fix && ctx.settings.normExtraRemoveUnusedIncludes) {
+      const fixed = await removeUnusedIncludes(ctx, r.findings);
+      log += fixed.log;
+      removedIncludes = fixed.removed;
+      includeVerdicts = { judged: r.judged, findings: fixed.remaining };
+    }
+  }
+  const findings = normExtra({ ...base, includeVerdicts });
+  const errors = findings.filter((f) => f.strength === 'error');
+  const reviews = findings.filter((f) => f.strength === 'review');
+  const diags: Diag[] = findings.map((f: Finding) => ({
+    file: f.file,
+    line: f.line,
+    col: 1,
+    severity: f.strength === 'error' ? 'error' : 'warning',
+    message: `[${f.rule}] ${f.message}`,
+    source: 'norm-extra',
+  }));
+
+  // 指摘を先頭に出す (絶対パスの パス:行 は Ctrl+クリックで開ける)。問題のない規則は 1 行にまとめる
+  log += '\n';
+  if (findings.length === 0) log += '指摘はありません\n';
+  for (const f of findings) log += `${f.file}:${f.line}: ${f.strength} [${f.rule}] ${f.message}\n`;
+  log += '\n検査した規則 (error = fail / review = 人の目で確認):\n';
+  const clean: string[] = [];
+  for (const r of RULES) {
+    const mine = findings.filter((f) => f.rule === r.id);
+    if (disabled.has(r.id)) log += `  [${r.id}] Norm ${r.norm}: ${r.title} → 無効 (設定で除外)\n`;
+    else if (mine.length === 0) clean.push(`[${r.id}]`);
+    else log += `  [${r.id}] Norm ${r.norm}: ${r.title} → ${mine.filter((f) => f.strength === 'error').length} error / ${mine.filter((f) => f.strength === 'review').length} review\n`;
+  }
+  if (clean.length > 0) log += `  問題なし: ${clean.join(' ')}\n`;
+  log += `\n--- 機械では判定できない項目 (評価で人が見ます。提出前に自分で確認してください) ---\n`;
+  for (const m of MANUAL_ITEMS) log += `  [ ] ${m.norm}: ${m.text}\n`;
+
+  const failReviews = ctx.settings.normExtraReviewAsFail && reviews.length > 0;
+  const failed = errors.length > 0 || failReviews;
+  const parts = [
+    removedIncludes ? `使っていない #include を ${removedIncludes} 個削除しました` : '',
+    errors.length ? `error ${errors.length} 件` : '',
+    reviews.length ? `review ${reviews.length} 件${failReviews ? '' : ' (fail にはしません)'}` : '',
+  ].filter(Boolean);
+  return {
+    status: failed ? 'fail' : 'pass',
+    diags,
+    log,
+    reason: parts.length ? parts.join('、') : undefined,
+    hint: failed ? '設定 `c42checker.normExtra.disable` で、誤検知が続く規則だけを外せます (規則の id はログの [ ] の中)' : undefined,
+  };
+}
 
 function projectMakefile(ctx: Context): string | undefined {
   return findMakefile(ctx.targetRoot) ?? findMakefile(ctx.root);

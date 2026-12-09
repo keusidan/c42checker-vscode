@@ -2,7 +2,7 @@
   "name": "c42checker",
   "displayName": "c42checker",
   "description": "42 Tokyo (C / 42 Norm) 向けの検証ツール一式を、段階的に fail-fast で実行し、F5 (CodeLLDB) と連携する司令塔",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "keusidan",
   "icon": "media/icon_Claude-11-06-2026_19-26-41.png",
   "license": "MIT",
@@ -630,6 +630,62 @@
               "tests/"
             ]
           ]
+        },
+        "c42checker.norm.onSave": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "`true` (既定) なら、`.c` / `.h` を**保存したときに、そのファイルだけ**を norminette と Norm の `(*)` 規則 (`normExtra`) で自動検査し、波線 (Problems) を更新します。実行ボタンは不要です。\n\n- 静的解析だけで、ファイルは書き換えません (`normExtra.removeUnusedIncludes` が ON でも、保存のたびに include を消すことはしません)。\n- 対象は通常の実行と同じです (`targetDir` 内で、`normExclude` に一致しないもの)。View でチェックを外している検査は実行しません。\n- 検証の実行中は何もしません。実行が終わると、その結果で波線が作り直されます。"
+        },
+        "c42checker.norm.severity.norminette": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "enumDescriptions": [
+            "error (エディタのテーマの error の色。赤の波線)",
+            "warning (テーマの warning の色。黄の波線)",
+            "information (テーマの information の色。青の波線)",
+            "hint (テーマの hint の色。波線ではなく、先頭の点線。Problems パネルにも出ない)"
+          ],
+          "default": "error",
+          "markdownDescription": "norminette の指摘の波線の色。エディタの**テーマの色**が使われます (VS Code の診断は、error / warning / information / hint の 4 色しか使えません)。保存時の自動検査にも、通常の実行にも適用されます。"
+        },
+        "c42checker.norm.severity.normExtraError": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "enumDescriptions": [
+            "error (エディタのテーマの error の色。赤の波線)",
+            "warning (テーマの warning の色。黄の波線)",
+            "information (テーマの information の色。青の波線)",
+            "hint (テーマの hint の色。波線ではなく、先頭の点線。Problems パネルにも出ない)"
+          ],
+          "default": "warning",
+          "markdownDescription": "Norm `(*)` 規則 (`normExtra`) の **error** の指摘の波線の色。テーマの色が使われます。"
+        },
+        "c42checker.norm.severity.normExtraReview": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "enumDescriptions": [
+            "error (エディタのテーマの error の色。赤の波線)",
+            "warning (テーマの warning の色。黄の波線)",
+            "information (テーマの information の色。青の波線)",
+            "hint (テーマの hint の色。波線ではなく、先頭の点線。Problems パネルにも出ない)"
+          ],
+          "default": "information",
+          "markdownDescription": "Norm `(*)` 規則 (`normExtra`) の **review** (疑わしいだけ。人の目で確認) の指摘の波線の色。テーマの色が使われます。"
         },
         "c42checker.python.strict": {
           "type": "boolean",

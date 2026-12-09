@@ -3,8 +3,10 @@ import { TOGGLES, type ToggleDef } from '../core/toggles';
 import {
   DEFAULT_CHECKS,
   DEFAULT_SETTINGS,
+  DIAG_LEVELS,
   STEP_IDS,
   type CompdbSource,
+  type DiagLevel,
   type FailFast,
   type Settings,
   type StepId,
@@ -21,6 +23,11 @@ function cfg(): vscode.WorkspaceConfiguration {
 /** 文字列の配列として読む。型が違う (設定の書き間違い) ときは既定値に戻す。 */
 function strings(v: unknown, fallback: string[]): string[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : fallback;
+}
+
+/** 波線の色の段階として読む。想定外の値 (設定の書き間違い) は既定に戻す。 */
+function level(v: unknown, fallback: DiagLevel): DiagLevel {
+  return DIAG_LEVELS.find((l) => l === v) ?? fallback;
 }
 
 function perStep(v: unknown): Partial<Record<StepId, string[]>> {
@@ -72,6 +79,10 @@ export function readSettings(): Settings {
     normExtraDetectDuplicateIncludes: c.get<boolean>('normExtra.detectDuplicateIncludes') ?? d.normExtraDetectDuplicateIncludes,
     normExtraCheckParameterNames: c.get<boolean>('normExtra.checkParameterNames') ?? d.normExtraCheckParameterNames,
     normExtraShortNames: strings(c.get<unknown>('normExtra.shortNames'), d.normExtraShortNames),
+    normOnSave: c.get<boolean>('norm.onSave') ?? d.normOnSave,
+    normSeverityNorminette: level(c.get<string>('norm.severity.norminette'), d.normSeverityNorminette),
+    normSeverityNormExtraError: level(c.get<string>('norm.severity.normExtraError'), d.normSeverityNormExtraError),
+    normSeverityNormExtraReview: level(c.get<string>('norm.severity.normExtraReview'), d.normSeverityNormExtraReview),
     pythonStrict: c.get<boolean>('python.strict') ?? d.pythonStrict,
     pythonExclude: strings(c.get<unknown>('python.exclude'), d.pythonExclude),
     pythonAutotypingProfile: c.get<string>('python.autotypingProfile') === 'aggressive' ? 'aggressive' : 'safe',

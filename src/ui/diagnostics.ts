@@ -1,5 +1,14 @@
 import * as vscode from 'vscode';
-import type { Diag } from '../core/types';
+import { diagLevel, isNormDiag } from '../core/normseverity';
+import type { Diag, DiagLevel } from '../core/types';
+import { readSettings } from './config';
+
+const SEVERITY: Record<DiagLevel, vscode.DiagnosticSeverity> = {
+  error: vscode.DiagnosticSeverity.Error,
+  warning: vscode.DiagnosticSeverity.Warning,
+  information: vscode.DiagnosticSeverity.Information,
+  hint: vscode.DiagnosticSeverity.Hint,
+};
 
 /** Problems パネルへの出力。実行のたびに丸ごと入れ替える。 */
 export class Problems implements vscode.Disposable {
@@ -12,27 +21,40 @@ export class Problems implements vscode.Disposable {
   }
 
   add(diags: Diag[]): void {
+    for (const [file, list] of this.convert(diags)) this.byFile.set(file, [...(this.byFile.get(file) ?? []), ...list]);
+    for (const [file, list] of this.byFile) this.collection.set(vscode.Uri.file(file), list);
+  }
+
+  /**
+   * 保存時の自動検査 (norminette / Norm (*) 規則) の結果で、そのファイルの norm 系の波線だけを入れ替える。
+   * コンパイラなど、他の診断は残す。diags が空なら、そのファイルの norm 系の波線を消す。
+   */
+  replaceNorm(file: string, diags: Diag[]): void {
+    const others = (this.byFile.get(file) ?? []).filter((d) => !isNormSource(d.source));
+    const next = [...others, ...(this.convert(diags).get(file) ?? [])];
+    if (next.length === 0) this.byFile.delete(file);
+    else this.byFile.set(file, next);
+    this.collection.set(vscode.Uri.file(file), next);
+  }
+
+  private convert(diags: Diag[]): Map<string, vscode.Diagnostic[]> {
+    const settings = readSettings();
+    const out = new Map<string, vscode.Diagnostic[]>();
     for (const d of diags) {
       const line = Math.max(0, d.line - 1);
       const col = Math.max(0, d.col - 1);
-      const diag = new vscode.Diagnostic(
-        new vscode.Range(line, col, line, col + 1),
-        d.message,
-        d.severity === 'error'
-          ? vscode.DiagnosticSeverity.Error
-          : d.severity === 'warning'
-            ? vscode.DiagnosticSeverity.Warning
-            : vscode.DiagnosticSeverity.Information,
-      );
+      const diag = new vscode.Diagnostic(new vscode.Range(line, col, line, col + 1), d.message, SEVERITY[diagLevel(d, settings)]);
       diag.source = `c42checker:${d.source}`;
-      const list = this.byFile.get(d.file) ?? [];
-      list.push(diag);
-      this.byFile.set(d.file, list);
+      out.set(d.file, [...(out.get(d.file) ?? []), diag]);
     }
-    for (const [file, list] of this.byFile) this.collection.set(vscode.Uri.file(file), list);
+    return out;
   }
 
   dispose(): void {
     this.collection.dispose();
   }
+}
+
+function isNormSource(source: string | undefined): boolean {
+  return source !== undefined && source.startsWith('c42checker:') && isNormDiag({ source: source.slice('c42checker:'.length) });
 }

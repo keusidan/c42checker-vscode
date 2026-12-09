@@ -9,6 +9,7 @@ import { STEP_IDS, type StepId } from './core/types';
 import { dirSize, resetWorkDir } from './core/workdir';
 import { isFileDirty, readSettings, workspaceRoot } from './ui/config';
 import { Problems } from './ui/diagnostics';
+import { NormOnSave } from './ui/normOnSave';
 import { checkEnvironment } from './ui/envCheck';
 import { generateDebugConfig, proposeAbortOnTaskErrors, suggestAbortIfNeeded } from './ui/launchGen';
 import { Outputs } from './ui/output';
@@ -96,6 +97,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const runner = new Runner(outputs, problems, statusBar);
   const tree = new CheckTree(runner);
   const proto = new ProtoSync(outputs, problems, runner);
+  const normOnSave = new NormOnSave(outputs, problems, runner);
   const treeView = vscode.window.createTreeView('c42checker.view', { treeDataProvider: tree });
 
   const reg = vscode.commands.registerCommand;
@@ -106,12 +108,16 @@ export function activate(context: vscode.ExtensionContext): void {
     runner,
     tree,
     proto,
+    normOnSave,
     treeView,
     treeView.onDidChangeCheckboxState((e) => void tree.onCheckbox(e.items)),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('c42checker')) tree.refresh();
     }),
-    vscode.workspace.onDidSaveTextDocument((doc) => proto.onSaved(doc)),
+    vscode.workspace.onDidSaveTextDocument((doc) => {
+      proto.onSaved(doc);
+      normOnSave.onSaved(doc);
+    }),
     vscode.workspace.registerTextDocumentContentProvider(PROPOSAL_SCHEME, proto.provider),
     vscode.tasks.registerTaskProvider(CheckTaskProvider.type, new CheckTaskProvider(runner)),
 

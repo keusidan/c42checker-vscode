@@ -25,6 +25,9 @@ export type StepStatus = 'pass' | 'fail' | 'skip';
 export type Severity = 'error' | 'warning' | 'info';
 export type FailFast = 'stage' | 'step';
 export type CompdbSource = 'auto' | 'files' | 'make-n' | 'clang-MJ';
+/** 波線の色の段階。エディタのテーマの error / warning / information / hint の色になる (任意の色は VS Code の仕様上、使えない) */
+export type DiagLevel = 'error' | 'warning' | 'information' | 'hint';
+export const DIAG_LEVELS: readonly DiagLevel[] = ['error', 'warning', 'information', 'hint'];
 
 export interface Diag {
   file: string; // 絶対パス
@@ -95,6 +98,12 @@ export interface Settings {
   normExtraCheckParameterNames: boolean;
   /** normExtra の bad-variable-name で、許可する 1 文字の変数名 */
   normExtraShortNames: string[];
+  /** true なら、.c / .h を保存したとき、そのファイルだけを norminette と Norm (*) 規則で自動検査して波線を更新する */
+  normOnSave: boolean;
+  /** 波線の色 (エディタのテーマの error / warning / information / hint の色になる)。ソースごとに分ける */
+  normSeverityNorminette: DiagLevel;
+  normSeverityNormExtraError: DiagLevel;
+  normSeverityNormExtraReview: DiagLevel;
   /** true なら mypy を --strict で実行する (注釈の無い関数・引数・戻り値も error)。false なら --check-untyped-defs のみ */
   pythonStrict: boolean;
   /** flake8 / mypy / autotyping の対象から外す .py (normExclude と同じ書式) */
@@ -163,6 +172,10 @@ export const DEFAULT_SETTINGS: Settings = {
   normExtraDetectDuplicateIncludes: false,
   normExtraCheckParameterNames: true,
   normExtraShortNames: ['i', 'j', 'k', 'c', 'n', 's'],
+  normOnSave: true,
+  normSeverityNorminette: 'error',
+  normSeverityNormExtraError: 'warning',
+  normSeverityNormExtraReview: 'information',
   pythonStrict: true,
   pythonExclude: [],
   pythonAutotypingProfile: 'safe',

@@ -122,6 +122,23 @@ OFF のままなら、ヘッダとソースの両方に書いてあっても、�
 
 Makefile が無いプロジェクトでは skip です。Makefile が実行する命令 (`git clone` など) も、そのまま動く点に注意してください (コピーの中で実行し、`c42checker.staticTimeoutSec` で打ち切ります)。
 
+### 保存時の自動検査と、波線の色 (norminette / Norm の (*) 規則)
+
+`.c` / `.h` を**保存すると、そのファイルだけ**を norminette と Norm の `(*)` 規則で自動検査し、波線 (Problems) を更新します。実行ボタンは不要です (`c42checker.norm.onSave`、既定 `true`)。
+
+- 静的解析だけです。ファイルは書き換えません (`normExtra.removeUnusedIncludes` が ON でも、保存のたびに include を消すことはしません)。
+- 対象は通常の実行と同じです (`targetDir` 内で `normExclude` に一致しないもの)。View でチェックを外している検査 (norminette / Norm (*) 規則) は実行しません。連続して保存したときは、最後の保存だけを検査します。
+- 検証の実行中は何もしません。実行が終わると、その結果で波線が作り直されます。結果の概要は、Output「c42checker: norm (保存時)」に出ます。
+- **波線の色はソースごとに分けます。** VS Code の診断は、テーマの error / warning / information / hint の 4 色しか使えないため、ソースごとにどの色にするかを設定します (通常の実行の結果にも同じ色を使います)。コンパイラなどの診断は、重大度のままの色です。
+
+| 設定 | 既定値 | 対象 |
+|---|---|---|
+| `c42checker.norm.severity.norminette` | `"error"` | norminette の指摘 |
+| `c42checker.norm.severity.normExtraError` | `"warning"` | Norm (*) 規則の error |
+| `c42checker.norm.severity.normExtraReview` | `"information"` | Norm (*) 規則の review (疑わしいだけ) |
+
+値は `error` / `warning` / `information` / `hint`。`hint` は波線ではなく先頭の点線になり、Problems パネルにも出ません。色そのものを変えるには、テーマの `editorError.foreground` / `editorWarning.foreground` / `editorInfo.foreground` を `workbench.colorCustomizations` で変えます。
+
 ### 関数の引数についての norminette の指摘を除く
 
 `c42checker.norminette.ignoreParameterErrors` (既定: `false`) を `true` にすると、norminette の指摘のうち**関数の引数についてのもの**を結果から除きます。
@@ -406,6 +423,8 @@ code --install-extension llvm-vs-code-extensions.vscode-clangd
 | `c42checker.staticTimeoutSec` | `120` | 静的チェック各ツールの制限時間 (秒) |
 | `c42checker.norminette.ignoreParameterErrors` | `false` | norminette の、関数の引数についての指摘 (`TOO_MANY_ARGS` など) を結果から除く |
 | `c42checker.normExclude` | `["main.c"]` | norminette と c_formatter_42 の対象から外すファイル (ファイル名 / 相対パスの glob) |
+| `c42checker.norm.onSave` | `true` | `.c` / `.h` の保存時に、そのファイルだけを norminette と Norm (*) 規則で自動検査して波線を更新 |
+| `c42checker.norm.severity.*` | `error` / `warning` / `information` | 波線の色 (テーマの重大度) をソースごとに指定 (norminette / Norm (*) error / Norm (*) review) |
 | `c42checker.mainFile` | `""` | main を持たない課題用のテスト main |
 | `c42checker.compdb.includeMain` | `true` | `mainFile` を `compile_commands.json` に含めるか |
 | `c42checker.compdb.source` | `"auto"` | `compile_commands.json` の生成方式 |
@@ -492,7 +511,7 @@ Node.js 22 以上が必要です (`.nvmrc`、`package.json` の `engines`)。
 npm ci
 npm run typecheck   # tsc --noEmit
 npm run build       # esbuild で dist/extension.js に bundle
-npm test            # 289 件。実際のツール (norminette / clang / valgrind など) があれば使い、無ければ該当項目は skip
+npm test            # 296 件。実際のツール (norminette / clang / valgrind など) があれば使い、無ければ該当項目は skip
 npm run package     # .vsix を作る
 ```
 
