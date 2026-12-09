@@ -17,7 +17,7 @@ import { NormOnSave } from '../src/ui/normOnSave';
 import { Outputs } from '../src/ui/output';
 import { Runner } from '../src/ui/runner';
 
-const state = (vscode as unknown as { state: { folders: unknown[]; config: Record<string, unknown>; trusted: boolean } }).state;
+const state = (vscode as unknown as { state: { folders: unknown[]; config: Record<string, unknown>; trusted: boolean; messages: string[]; edits: number } }).state;
 
 const OK_C = '#include <unistd.h>\n\nint\tmain_a(void)\n{\n\treturn (write(1, "a", 1));\n}\n';
 
@@ -180,7 +180,7 @@ test('NormOnSave: 保存すると波線が更新され、直して保存し直�
   const savedPath = process.env.PATH;
   process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
   state.folders = [{ uri: { fsPath: dir } }];
-  state.config = { 'c42checker.normExclude': ['main.c'], 'c42checker.checks': { normExtra: false } };
+  state.config = { 'c42checker.normExclude': ['main.c'], 'c42checker.checks': { normExtra: false }, 'c42checker.header.autoAdd': false };
   const outputs = new Outputs();
   const problems = new Problems();
   const runner = new Runner(outputs, problems, { text: '' } as unknown as vscode.StatusBarItem);

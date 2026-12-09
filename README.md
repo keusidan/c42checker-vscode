@@ -139,6 +139,15 @@ Makefile が無いプロジェクトでは skip です。Makefile が実行す�
 
 値は `error` / `warning` / `information` / `hint`。`hint` は波線ではなく先頭の点線になり、Problems パネルにも出ません。色そのものを変えるには、テーマの `editorError.foreground` / `editorWarning.foreground` / `editorInfo.foreground` を `workbench.colorCustomizations` で変えます。
 
+### 42 ヘッダの自動追加 (保存時)
+
+`.c` / `.h` を保存したときに 42 ヘッダが無ければ、**先頭に自動で追加して保存し直します** (`c42checker.header.autoAdd`、既定 `true`)。形式は 42 公式の stdheader と同じ (80 桁・11 行) で、エディタの編集として入るので元に戻せます。
+
+- login とメールは、設定 `c42checker.header.user` / `c42checker.header.mail` に書きます (例: `jdoe` / `jdoe@student.42tokyo.jp`)。
+- **未設定、または形式が不正なときは、エラー通知と 1 行目の波線を出すだけで、何も書きません。** 不正とは、login が小文字の英数字・ハイフン・アンダースコアでない / 既定の `marvin` のまま / メールが学生メール (`login@student.<キャンパス>`) の形でない / `By:` の行がヘッダに収まらない、です。
+- 既にヘッダがあるファイルは触りません (日時の更新もしません。ヘッダの中身の不備は、norminette と Norm (*) の `42header` 規則が指摘します)。
+- 対象は `targetDir` 内で `normExclude` に一致しないファイルです (既定では `main.c` には追加しません)。保存後に編集中のファイルには追加せず、次の保存で追加します。
+
 ### 関数の引数についての norminette の指摘を除く
 
 `c42checker.norminette.ignoreParameterErrors` (既定: `false`) を `true` にすると、norminette の指摘のうち**関数の引数についてのもの**を結果から除きます。
@@ -423,6 +432,7 @@ code --install-extension llvm-vs-code-extensions.vscode-clangd
 | `c42checker.staticTimeoutSec` | `120` | 静的チェック各ツールの制限時間 (秒) |
 | `c42checker.norminette.ignoreParameterErrors` | `false` | norminette の、関数の引数についての指摘 (`TOO_MANY_ARGS` など) を結果から除く |
 | `c42checker.normExclude` | `["main.c"]` | norminette と c_formatter_42 の対象から外すファイル (ファイル名 / 相対パスの glob) |
+| `c42checker.header.autoAdd` / `.user` / `.mail` | `true` / `""` / `""` | 保存時の 42 ヘッダの自動追加と、そこに書く login・学生メール (未設定・形式不正ならエラーにして何も書かない) |
 | `c42checker.norm.onSave` | `true` | `.c` / `.h` の保存時に、そのファイルだけを norminette と Norm (*) 規則で自動検査して波線を更新 |
 | `c42checker.norm.severity.*` | `error` / `warning` / `information` | 波線の色 (テーマの重大度) をソースごとに指定 (norminette / Norm (*) error / Norm (*) review) |
 | `c42checker.mainFile` | `""` | main を持たない課題用のテスト main |
@@ -511,7 +521,7 @@ Node.js 22 以上が必要です (`.nvmrc`、`package.json` の `engines`)。
 npm ci
 npm run typecheck   # tsc --noEmit
 npm run build       # esbuild で dist/extension.js に bundle
-npm test            # 296 件。実際のツール (norminette / clang / valgrind など) があれば使い、無ければ該当項目は skip
+npm test            # 304 件。実際のツール (norminette / clang / valgrind など) があれば使い、無ければ該当項目は skip
 npm run package     # .vsix を作る
 ```
 

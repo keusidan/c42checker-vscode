@@ -1,7 +1,7 @@
 import type { Diag, DiagLevel, Settings } from './types';
 
 /** 保存時の自動検査・通常の実行のどちらでも、norm 系として色を分ける diag の source。 */
-export const NORM_SOURCES: readonly string[] = ['norminette', 'norm-extra'];
+export const NORM_SOURCES: readonly string[] = ['norminette', 'norm-extra', 'header'];
 
 export function isNormDiag(d: Pick<Diag, 'source'>): boolean {
   return NORM_SOURCES.includes(d.source);

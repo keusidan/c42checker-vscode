@@ -2,7 +2,7 @@
   "name": "c42checker",
   "displayName": "c42checker",
   "description": "42 Tokyo (C / 42 Norm) 向けの検証ツール一式を、段階的に fail-fast で実行し、F5 (CodeLLDB) と連携する司令塔",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "keusidan",
   "icon": "media/icon_Claude-11-06-2026_19-26-41.png",
   "license": "MIT",
@@ -630,6 +630,21 @@
               "tests/"
             ]
           ]
+        },
+        "c42checker.header.autoAdd": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "`true` (既定) なら、`.c` / `.h` を**保存したとき**に 42 ヘッダが無ければ、先頭に自動で追加して保存し直します (形式は 42 公式の stdheader と同じ。エディタの編集なので、元に戻せます)。\n\n- login とメールは `c42checker.header.user` / `c42checker.header.mail` から取ります。**未設定、または形式が不正なときは、エラー通知と波線 (1 行目) を出すだけで、何も書きません。**\n- 既にヘッダがあるファイルは触りません (日時の更新もしません)。\n- 対象は `targetDir` 内で `normExclude` に一致しないファイルです (既定では `main.c` には追加しません)。\n- 保存後に編集中 (未保存の変更あり) のファイルには追加せず、次の保存で追加します。"
+        },
+        "c42checker.header.user": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "42 ヘッダの `By:` と `Created:` / `Updated:` に書く **login**。小文字の英数字・ハイフン・アンダースコアだけ。`header.autoAdd` が ON で未設定のまま保存すると、エラーになります。"
+        },
+        "c42checker.header.mail": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "42 ヘッダの `By:` に書く**学生メール** (`login@student.<キャンパス>` の形。例: `login@student.42tokyo.jp`)。`header.autoAdd` が ON で未設定・形式不正のまま保存すると、エラーになります。"
         },
         "c42checker.norm.onSave": {
           "type": "boolean",

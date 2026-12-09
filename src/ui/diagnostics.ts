@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { diagLevel, isNormDiag } from '../core/normseverity';
+import { diagLevel, NORM_SOURCES } from '../core/normseverity';
 import type { Diag, DiagLevel } from '../core/types';
 import { readSettings } from './config';
 
@@ -29,8 +29,8 @@ export class Problems implements vscode.Disposable {
    * 保存時の自動検査 (norminette / Norm (*) 規則) の結果で、そのファイルの norm 系の波線だけを入れ替える。
    * コンパイラなど、他の診断は残す。diags が空なら、そのファイルの norm 系の波線を消す。
    */
-  replaceNorm(file: string, diags: Diag[]): void {
-    const others = (this.byFile.get(file) ?? []).filter((d) => !isNormSource(d.source));
+  replaceNorm(file: string, diags: Diag[], sources: readonly string[] = NORM_SOURCES): void {
+    const others = (this.byFile.get(file) ?? []).filter((d) => !isSource(d.source, sources));
     const next = [...others, ...(this.convert(diags).get(file) ?? [])];
     if (next.length === 0) this.byFile.delete(file);
     else this.byFile.set(file, next);
@@ -55,6 +55,6 @@ export class Problems implements vscode.Disposable {
   }
 }
 
-function isNormSource(source: string | undefined): boolean {
-  return source !== undefined && source.startsWith('c42checker:') && isNormDiag({ source: source.slice('c42checker:'.length) });
+function isSource(source: string | undefined, sources: readonly string[]): boolean {
+  return source !== undefined && source.startsWith('c42checker:') && sources.includes(source.slice('c42checker:'.length));
 }

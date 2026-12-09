@@ -2,6 +2,8 @@
 // UI 層の制御フロー (Runner → Task の終了コード) を、VS Code 本体なしで検証するための最小実装。
 // VS Code 本体の挙動 (preLaunchTask が非 0 でデバッガを止める等) は検証できない。
 
+import * as fs from 'node:fs';
+
 export const state = {
   folders: [] as { uri: { fsPath: string } }[],
   config: {} as Record<string, unknown>,
@@ -15,6 +17,8 @@ export const state = {
   /** エディタで未保存の変更がある (isDirty) ファイルの fsPath */
   dirty: new Set<string>(),
   statusBar: [] as string[],
+  /** workspace.applyEdit の呼び出し回数 */
+  edits: 0,
   /** workspace.openTextDocument の呼び出し回数 (無題のドキュメントを作ると、保存ダイアログが出てしまう) */
   openedDocs: 0,
   /** showQuickPick が選ぶ項目を決める関数 (undefined ならキャンセル)。渡された項目も記録する */
@@ -117,6 +121,15 @@ export const workspace = {
     throw new Error('無題のドキュメントは作らない (保存ダイアログが出る)');
   },
   registerTextDocumentContentProvider: () => ({ dispose: () => undefined }),
+  /** WorkspaceEdit の insert を、ディスク上のファイルに反映する (エディタのバッファの代わり)。applyEdit の呼び出し回数も数える */
+  applyEdit: async (edit: WorkspaceEdit) => {
+    state.edits++;
+    for (const [uri, pos, text] of edit.inserts) {
+      if (pos.line !== 0 || pos.character !== 0) throw new Error('stub: 先頭への挿入だけ対応');
+      fs.writeFileSync(uri.fsPath, text + fs.readFileSync(uri.fsPath, 'utf8'));
+    }
+    return true;
+  },
   getConfiguration: (section: string) => ({
     get: (key: string) => state.config[`${section}.${key}`],
     update: async (key: string, value: unknown) => {
@@ -177,6 +190,18 @@ export const Uri = {
   file: (fsPath: string) => new UriImpl('file', fsPath),
   from: (c: { scheme: string; path: string; query?: string }) => new UriImpl(c.scheme, c.path, c.query),
 };
+export class Position {
+  constructor(
+    public line: number,
+    public character: number,
+  ) {}
+}
+export class WorkspaceEdit {
+  inserts: [UriImpl, Position, string][] = [];
+  insert(uri: UriImpl, pos: Position, text: string): void {
+    this.inserts.push([uri, pos, text]);
+  }
+}
 export class Range {
   constructor(
     public sl: number,

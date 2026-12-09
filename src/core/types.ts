@@ -98,6 +98,10 @@ export interface Settings {
   normExtraCheckParameterNames: boolean;
   /** normExtra の bad-variable-name で、許可する 1 文字の変数名 */
   normExtraShortNames: string[];
+  /** true なら、保存した .c / .h に 42 ヘッダが無ければ、先頭に自動で追加する (login / メールは headerUser / headerMail。未設定・不正ならエラーにして何も書かない) */
+  headerAutoAdd: boolean;
+  headerUser: string;
+  headerMail: string;
   /** true なら、.c / .h を保存したとき、そのファイルだけを norminette と Norm (*) 規則で自動検査して波線を更新する */
   normOnSave: boolean;
   /** 波線の色 (エディタのテーマの error / warning / information / hint の色になる)。ソースごとに分ける */
@@ -172,6 +176,9 @@ export const DEFAULT_SETTINGS: Settings = {
   normExtraDetectDuplicateIncludes: false,
   normExtraCheckParameterNames: true,
   normExtraShortNames: ['i', 'j', 'k', 'c', 'n', 's'],
+  headerAutoAdd: true,
+  headerUser: '',
+  headerMail: '',
   normOnSave: true,
   normSeverityNorminette: 'error',
   normSeverityNormExtraError: 'warning',
