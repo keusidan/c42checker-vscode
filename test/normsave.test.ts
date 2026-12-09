@@ -160,7 +160,7 @@ test('Problems: norm 系の波線は、ソースごとに設定の重大度に�
     ['c42checker:clang', S.Warning],
     ['c42checker:norminette', S.Information],
   ]);
-  assert.equal(entries(p).get(f)![1].range.sl, 8);
+  assert.equal((entries(p).get(f)![1].range as unknown as { sl: number }).sl, 8);
 
   p.replaceNorm(f, []);
   assert.deepEqual(sev(), [['c42checker:clang', S.Warning]], '指摘が無くなれば norm 系の波線だけが消える');
@@ -211,7 +211,7 @@ test('NormOnSave: 保存すると波線が更新され、直して保存し直�
     state.trusted = true;
     await settle();
     assert.equal(calls(), before);
-    assert.match(outputs.get('norm (保存時)').text, /a\.c: 指摘なし/);
+    assert.match((outputs.get("norm (保存時)") as unknown as { text: string }).text, /a\.c: 指摘なし/);
   } finally {
     sut.dispose();
     state.trusted = true;
