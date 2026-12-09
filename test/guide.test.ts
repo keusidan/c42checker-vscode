@@ -91,7 +91,9 @@ test('保存時: norminette が無ければ、導入手順をログに書き、�
   const p = project();
   const file = path.join(p.dir, 'a.c');
   const savedPath = process.env.PATH;
+  const savedHome = process.env.HOME;
   process.env.PATH = p.dir; // norminette が見つからない状態
+  process.env.HOME = p.dir; // macOS は PATH に ~/.local/bin などを足して探すため、そこも空にする
   state.folders = [{ uri: { fsPath: p.dir } }];
   state.config = { 'c42checker.header.autoAdd': false, 'c42checker.checks': { normExtra: false } };
   state.messages = [];
@@ -118,6 +120,7 @@ test('保存時: norminette が無ければ、導入手順をログに書き、�
   } finally {
     sut.dispose();
     process.env.PATH = savedPath;
+    process.env.HOME = savedHome;
     p.cleanup();
   }
 });
@@ -125,7 +128,9 @@ test('保存時: norminette が無ければ、導入手順をログに書き、�
 test('実行: 未インストールのツールで skip した項目があれば、導入手順をログに書き、ウィンドウで知らせる。「導入手順を表示」で専用の Output を開く', async () => {
   const p = project();
   const savedPath = process.env.PATH;
+  const savedHome = process.env.HOME;
   process.env.PATH = p.dir;
+  process.env.HOME = p.dir; // macOS は PATH に ~/.local/bin などを足して探すため、そこも空にする
   state.folders = [{ uri: { fsPath: p.dir } }];
   state.config = { 'c42checker.normExclude': [] };
   state.messages = [];
@@ -141,6 +146,7 @@ test('実行: 未インストールのツールで skip した項目があれば
     assert.match(text(outputs, 'ツールの導入手順'), /1\. norminette/, '通知のボタンで、導入手順の Output に出る');
   } finally {
     process.env.PATH = savedPath;
+    process.env.HOME = savedHome;
     state.warnChoice = undefined;
     p.cleanup();
   }
