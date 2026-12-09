@@ -99,8 +99,8 @@ test('flake8 / mypy (実物): 注釈の無い関数と未使用 import は fail�
 test('autotyping (偽の実行ファイル): 書き換えて退避し、失敗時は元に戻し、未保存のファイルは触らず skip', async () => {
   const src = 'def f():\n    pass\n';
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'c42-pybin-'));
-  const ok = fakeTool(bin, 'autotyping_ok', `for last; do :; done\nsed -i 's/def f():/def f() -> None:/' "$last"\necho "Finished codemodding 1 files!" >&2`);
-  const ng = fakeTool(bin, 'autotyping_ng', `for last; do :; done\nsed -i 's/def f():/def f() -> BROKEN:/' "$last"\nexit 1`);
+  const ok = fakeTool(bin, 'autotyping_ok', `for last; do :; done\nsed 's/def f():/def f() -> None:/' "$last" > "$last.tmp" && mv "$last.tmp" "$last"\necho "Finished codemodding 1 files!" >&2`);
+  const ng = fakeTool(bin, 'autotyping_ng', `for last; do :; done\nsed 's/def f():/def f() -> BROKEN:/' "$last" > "$last.tmp" && mv "$last.tmp" "$last"\nexit 1`);
 
   const a = project({ 'a.py': src }, {}, { autotyping: ok });
   const r = await runStep(a.ctx, stepById('autotyping'));
@@ -124,7 +124,7 @@ test('autotyping (偽の実行ファイル): 書き換えて退避し、失敗�
 test('パイプライン: autotyping → flake8 → mypy の順。注釈を挿入した後に strict の mypy が通る', async (t) => {
   if (!findOnPath('flake8') || !findOnPath('mypy')) return t.skip('flake8 / mypy が PATH に無い');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'c42-pybin-'));
-  const ok = fakeTool(bin, 'autotyping_ok', `for last; do :; done\nsed -i 's/def f():/def f() -> None:/' "$last"`);
+  const ok = fakeTool(bin, 'autotyping_ok', `for last; do :; done\nsed 's/def f():/def f() -> None:/' "$last" > "$last.tmp" && mv "$last.tmp" "$last"`);
   const p = project({ 'a.py': 'def f():\n    pass\n' }, {}, { ...detectTools(), autotyping: ok });
   const report = await runPipeline(p.ctx as Context, { selected: ['mypy', 'flake8', 'autotyping'] });
   assert.deepEqual(report.results.map((r) => r.id), ['prepare', 'autotyping', 'flake8', 'mypy']);
